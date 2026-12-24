@@ -1,0 +1,129 @@
+Oracle Cloud ARM64 Full Dual-Cloud Backup - Restore Guide
+==========================================================
+
+Repository Layout (identical on Google Drive and iCloud Drive):
+  Oracle-Full-Backup/HOW_TO_RESTORE.txt   (this file)
+  Oracle-Full-Backup/restic-repo/         (encrypted restic repository)
+
+NOTE: No secrets are stored in this file.
+To decrypt and restore backups you MUST have:
+  1. RESTIC_RECOVERY_KEY.secret (your 48-byte recovery key kept offline)
+  2. An authenticated rclone config pointing to either Google Drive ("gdrive")
+     or iCloud Drive ("icloud")
+  3. rclone (>= v1.76.1) and restic (>= v0.20.0)
+
+----------------------------------------------------------
+1. Install Tools
+----------------------------------------------------------
+Linux (ARM64/AMD64):
+  Download official releases of rclone and restic from:
+    https://rclone.org/downloads/
+    https://github.com/restic/restic/releases
+
+Windows:
+  Download official rclone.exe and restic.exe (or install via winget/scoop).
+
+----------------------------------------------------------
+2. Configure rclone Remote
+----------------------------------------------------------
+For Google Drive:
+  rclone config create gdrive drive scope=drive
+
+For iCloud Drive:
+  Ensure on iPhone: Settings -> Apple Account -> iCloud -> Access iCloud Data on the Web = ON
+  rclone config
+  (Choose new remote "icloud", type "iclouddrive", enter Apple ID + password + 2FA)
+
+Verify access:
+  rclone lsd gdrive:Oracle-Full-Backup
+  rclone lsd icloud:Oracle-Full-Backup
+
+----------------------------------------------------------
+3. Browse Snapshots
+----------------------------------------------------------
+Linux / macOS:
+  export RESTIC_PASSWORD_FILE=/path/to/RESTIC_RECOVERY_KEY.secret
+  export RESTIC_REPOSITORY="rclone:gdrive:Oracle-Full-Backup/restic-repo"
+  # (Or replace "gdrive" with "icloud")
+  restic snapshots
+  restic ls latest
+
+Windows PowerShell:
+  $env:RESTIC_PASSWORD_FILE = "C:\path\to\RESTIC_RECOVERY_KEY.secret"
+  $env:RESTIC_REPOSITORY = "rclone:gdrive:Oracle-Full-Backup/restic-repo"
+  restic snapshots
+  restic ls latest
+
+----------------------------------------------------------
+4. Restore Files (Full or Selective)
+----------------------------------------------------------
+Full restore to a staging folder (recommended — never overwrite live /opt blindly):
+  restic restore latest --target /tmp/oracle-restore
+
+Selective restore examples:
+  restic restore latest --target /tmp/oracle-restore --include /var/lib/oracle-backup/staging
+  restic restore latest --target /tmp/oracle-restore --include /opt/ac-hub
+  restic restore <SNAPSHOT_ID> --target /tmp/oracle-restore --include /opt/web-suite
+
+----------------------------------------------------------
+5. Restore Databases from Staging Snapshots
+----------------------------------------------------------
+All consistent hot snapshots live under:
+  /tmp/oracle-restore/var/lib/oracle-backup/staging/
+
+5a. SQLite databases (staging/sqlite/<relative-path-under-/opt>):
+  - Stop the target container/service.
+  - Back up the existing DB file.
+  - Copy the restored snapshot over the target DB path.
+  - Delete any stale *-wal and *-shm files next to it.
+  - Restore original file ownership and permissions (chown/chmod).
+  - Start the container/service and verify health.
+
+5b. PostgreSQL (sub2api):
+  - With sub2api stopped and sub2api-postgres running:
+    zstd -dc /tmp/oracle-restore/var/lib/oracle-backup/staging/postgres/sub2api_pgdumpall.sql.zst \
+      | docker exec -i sub2api-postgres psql -U sub2api -d postgres
+  - Start sub2api and verify logs/health.
+
+5c. Redis (sub2api):
+  - Stop sub2api-redis.
+  - Replace /opt/sub2api/data/redis/dump.rdb (and appendonlydir/ if needed)
+    from staging/redis/, preserving original ownership/permissions.
+  - Start sub2api-redis.
+
+----------------------------------------------------------
+6. Recreate Loopback Disk Images (muse-box / dot-box)
+----------------------------------------------------------
+Raw *.img files are excluded from backup to avoid corrupting live block images.
+Their live mounted file contents under /opt/muse-box/data and /opt/dot-box/data
+ARE backed up inside restic, and their filesystem UUIDs are saved in:
+  /tmp/oracle-restore/var/lib/oracle-backup/staging/system/mounts-and-loopbacks.txt
+  /opt/muse-box/disk/muse_data.uuid
+  /opt/dot-box/disk/dot_data.uuid
+
+To recreate on a fresh server:
+  1. Read UUID from muse_data.uuid / dot_data.uuid (or mounts-and-loopbacks.txt).
+  2. Create sparse 4G ext4 image with the exact same UUID:
+       truncate -s 4G /opt/muse-box/disk/muse_data.img
+       chmod 600 /opt/muse-box/disk/muse_data.img
+       mkfs.ext4 -U <MUSE_UUID> /opt/muse-box/disk/muse_data.img
+       truncate -s 4G /opt/dot-box/disk/dot_data.img
+       chmod 600 /opt/dot-box/disk/dot_data.img
+       mkfs.ext4 -U <DOT_UUID> /opt/dot-box/disk/dot_data.img
+  3. Mount them via /etc/fstab (restored from backup) to /opt/muse-box/data and /opt/dot-box/data.
+  4. Copy restored files back with rsync -aHAX --numeric-ids.
+
+----------------------------------------------------------
+7. System & Container Recovery Metadata
+----------------------------------------------------------
+Under /var/lib/oracle-backup/staging/system/:
+  - docker-topology.json             (container images, mounts, ports, networks; NO env secrets)
+  - dpkg-selections.txt              (installed apt packages)
+  - systemd-unit-files.txt           (enabled/installed systemd units)
+  - iptables.rules / ip6tables.rules (firewall rules)
+  - oci-amd-watcher-requirements.txt (Python venv freeze; recreate venv and pip install -r)
+  - mounts-and-loopbacks.txt         (findmnt, lsblk -f, loop disk UUIDs)
+
+Security Reminder:
+  Store RESTIC_RECOVERY_KEY.secret safely offline (e.g., password manager + printed copy).
+  Without this key, encrypted snapshots in Google Drive and iCloud Drive CANNOT be recovered.

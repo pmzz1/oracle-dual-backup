@@ -1,0 +1,14 @@
+[Unit]
+Description=Oracle Cloud ARM64 Full Dual-Cloud Backup (Google Drive + iCloud Drive)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/oracle-full-backup.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+TimeoutStartSec=infinity
+StandardOutput=journal
+StandardError=journal

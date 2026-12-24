@@ -1,0 +1,9 @@
+*.secret
+*.key
+rclone.conf
+.env
+.env.*
+*.pem
+antigravity_process/
+.DS_Store
+Thumbs.db

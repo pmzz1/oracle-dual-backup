@@ -1,0 +1,14 @@
+/opt/unified-monitoring-agent
+/opt/muse-box/disk/*.img
+/opt/dot-box/disk/*.img
+/opt/oci-amd-watcher/venv
+/opt/sub2api/data/postgres
+/home/ubuntu/.cache
+/root/.cache
+/root/snap
+/usr/local/bin/1panel-agent
+/usr/local/bin/1panel-core
+/usr/local/bin/1panel-kvm
+/usr/local/bin/restic
+*.db-wal
+*.db-shm
