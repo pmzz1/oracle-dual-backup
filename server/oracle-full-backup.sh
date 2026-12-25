@@ -222,6 +222,11 @@ run_target() {
     fi
   fi
 
+  log "[$target] Clearing stale restic locks (if any)"
+  if ! restic -r "$repo" unlock >>"$LOG_FILE" 2>"$err_file"; then
+    log "WARN [$target]: restic unlock returned non-zero: $(tail -c 200 "$err_file" | tr '\r\n\t' '   ')"
+  fi
+
   log "[$target] Running restic backup"
   set +e
   restic -r "$repo" backup \

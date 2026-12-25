@@ -16,8 +16,8 @@ ssh oracle "systemctl list-timers oracle-backup.timer --no-pager"
 
 Write-Host ""
 Write-Host "[3/4] Google 云盘 (gdrive:Oracle-Full-Backup) 最新快照:" -ForegroundColor Yellow
-ssh oracle "sudo -n RCLONE_CONFIG=/etc/oracle-backup/rclone.conf RESTIC_PASSWORD_FILE=/etc/oracle-backup/restic.key restic -r rclone:gdrive:Oracle-Full-Backup/restic-repo snapshots --latest 5 2>&1"
+ssh oracle "sudo -n RCLONE_CONFIG=/etc/oracle-backup/rclone.conf RESTIC_PASSWORD_FILE=/etc/oracle-backup/restic.key restic -r rclone:gdrive:Oracle-Full-Backup/restic-repo snapshots --no-lock --latest 5 2>&1"
 
 Write-Host ""
 Write-Host "[4/4] 国区 iCloud 云盘 (icloud:Oracle-Full-Backup) 最新快照:" -ForegroundColor Yellow
-ssh oracle "sudo -n RCLONE_CONFIG=/etc/oracle-backup/rclone.conf RESTIC_PASSWORD_FILE=/etc/oracle-backup/restic.key restic -r rclone:icloud:Oracle-Full-Backup/restic-repo snapshots --latest 5 2>&1"
+ssh oracle "sudo -n RCLONE_CONFIG=/etc/oracle-backup/rclone.conf RESTIC_PASSWORD_FILE=/etc/oracle-backup/restic.key restic -r rclone:icloud:Oracle-Full-Backup/restic-repo snapshots --no-lock --latest 5 2>&1"
